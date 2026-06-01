@@ -1,0 +1,6 @@
+{
+  "name": "MediMind",
+  "description": "Smart Medication Reminder App with senior accessibility suites and Gemini AI clinical support.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- Center medical cross icon strictly inside the 66dp safe zone (21dp margin from all edges) -->
+    <path
+        android:fillColor="#E0F2F1"
+        android:pathData="M44,24 H64 V44 H84 V64 H64 V84 H44 V64 H24 V44 H44 Z" />
+    <path
+        android:fillColor="#004D40"
+        android:pathData="M48,48 H60 V60 H48 Z" />
+</vector>
