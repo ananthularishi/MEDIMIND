@@ -449,10 +449,11 @@ fun FallbackMedIcon(medType: String, modifier: Modifier = Modifier) {
 
 // Helper to convert base64 to Bitmap
 fun decodeBase64ToBitmap(base64Str: String): Bitmap? {
+    if (base64Str.isBlank()) return null
     return try {
         val decodedBytes = Base64.decode(base64Str, Base64.DEFAULT)
         BitmapFactory.decodeByteArray(decodedBytes, 0, decodedBytes.size)
-    } catch (e: Exception) {
+    } catch (t: Throwable) {
         null
     }
 }
