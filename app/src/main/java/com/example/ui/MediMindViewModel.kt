@@ -1,6 +1,7 @@
 package com.example.ui
 
 import android.app.Application
+import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.util.Base64
@@ -83,67 +84,55 @@ class MediMindViewModel(application: Application) : AndroidViewModel(application
     private val _chatState = MutableStateFlow<ChatState>(ChatState.Idle)
     val chatState = _chatState.asStateFlow()
 
+    private val prefs = application.getSharedPreferences("medimind_prefs", Context.MODE_PRIVATE)
+
     // User settings states
-    val fontScale = MutableStateFlow(1.0f) // 1.0 = Regular, 1.25 = Large, 1.5 = Extra Large
-    val highContrast = MutableStateFlow(false)
-    val darkTheme = MutableStateFlow(false)
-    val voiceLang = MutableStateFlow("en") // en, hi, te
-    val voiceSpeed = MutableStateFlow(1.0f) // 0.8f to 1.5f
+    val fontScale = MutableStateFlow(prefs.getFloat("font_scale", 1.0f)) // 1.0 = Regular, 1.25 = Large, 1.5 = Extra Large
+    val highContrast = MutableStateFlow(prefs.getBoolean("high_contrast", false))
+    val darkTheme = MutableStateFlow(prefs.getBoolean("dark_theme", false))
+    val voiceLang = MutableStateFlow(prefs.getString("voice_lang", "en") ?: "en") // en, hi, te
+    val voiceSpeed = MutableStateFlow(prefs.getFloat("voice_speed", 1.0f)) // 0.8f to 1.5f
     val showAddFormTrigger = MutableStateFlow(false)
-    val globalSnoozeEnabled = MutableStateFlow(true)
+    val globalSnoozeEnabled = MutableStateFlow(prefs.getBoolean("global_snooze", true))
+    val userName = MutableStateFlow(prefs.getString("user_name", "Patient") ?: "Patient")
 
     init {
-        // Initialize settings from SharedPreferences if preferred
-        viewModelScope.launch(Dispatchers.IO) {
-            // Auto-populate some sample medicines on startup if database is empty.
-            // Using first() checks the database once, avoiding endless re-evaluation
-            // or duplicate entries.
-            val existing = repository.allMedicines.first()
-            if (existing.isEmpty()) {
-                populateSampleData()
-            }
-        }
+        // App starts immediately with clean real data sources and settings loaded above. No mock records injected.
     }
 
-    private suspend fun populateSampleData() {
-        val sample1 = Medicine(
-            name = "Metformin HCl",
-            dosage = "500mg",
-            quantity = 1,
-            medicineType = "Tablet",
-            frequency = "Daily",
-            reminderTimesStr = "08:00,20:00",
-            startDate = "2026-06-01",
-            endDate = "2026-12-31",
-            instructions = "After Meals",
-            purpose = "Diabetes management",
-            allowSnooze = true,
-            isCritical = true,
-            snoozeIntervalMinutes = 5,
-            totalTablets = 45,
-            dailyConsumption = 2,
-            refillThreshold = 10
-        )
-        val sample2 = Medicine(
-            name = "Lisinopril",
-            dosage = "10mg",
-            quantity = 1,
-            medicineType = "Capsule",
-            frequency = "Daily",
-            reminderTimesStr = "09:00",
-            startDate = "2026-06-01",
-            endDate = "2026-12-31",
-            instructions = "Before Meals",
-            purpose = "Blood pressure control",
-            allowSnooze = true,
-            isCritical = false,
-            snoozeIntervalMinutes = 10,
-            totalTablets = 8,
-            dailyConsumption = 1,
-            refillThreshold = 5
-        )
-        repository.insertMedicine(sample1)
-        repository.insertMedicine(sample2)
+    fun updateFontScale(scale: Float) {
+        fontScale.value = scale
+        prefs.edit().putFloat("font_scale", scale).apply()
+    }
+
+    fun updateHighContrast(enabled: Boolean) {
+        highContrast.value = enabled
+        prefs.edit().putBoolean("high_contrast", enabled).apply()
+    }
+
+    fun updateDarkTheme(enabled: Boolean) {
+        darkTheme.value = enabled
+        prefs.edit().putBoolean("dark_theme", enabled).apply()
+    }
+
+    fun updateVoiceLang(lang: String) {
+        voiceLang.value = lang
+        prefs.edit().putString("voice_lang", lang).apply()
+    }
+
+    fun updateVoiceSpeed(speed: Float) {
+        voiceSpeed.value = speed
+        prefs.edit().putFloat("voice_speed", speed).apply()
+    }
+
+    fun updateGlobalSnooze(enabled: Boolean) {
+        globalSnoozeEnabled.value = enabled
+        prefs.edit().putBoolean("global_snooze", enabled).apply()
+    }
+
+    fun updateUserName(name: String) {
+        userName.value = name
+        prefs.edit().putString("user_name", name).apply()
     }
 
     fun setSelectedDate(date: String) {
@@ -294,7 +283,7 @@ class MediMindViewModel(application: Application) : AndroidViewModel(application
     fun querySideEffects(medicineName: String) {
         _chatState.value = ChatState.Loading
         viewModelScope.launch {
-            val prompt = "Provide clear, short, easy-to-read warnings about Metformin side effects, purpose, and potential food/drug interactions. Keep it visually structured with bullet points. User query: $medicineName"
+            val prompt = "Provide clear, short, easy-to-read warnings about $medicineName side effects, purpose, and potential food/drug interactions. Keep it visually structured with bullet points. User query: $medicineName"
             try {
                 val answer = geminiService.askGemini(
                     prompt = prompt,

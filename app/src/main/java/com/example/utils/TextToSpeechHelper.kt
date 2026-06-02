@@ -14,7 +14,7 @@ class TextToSpeechHelper(private val context: Context) : TextToSpeech.OnInitList
     init {
         try {
             tts = TextToSpeech(context.applicationContext, this)
-        } catch (e: Exception) {
+        } catch (e: Throwable) {
             Log.e("TTSHelper", "Failed to initialize TextToSpeech", e)
             tts = null
         }

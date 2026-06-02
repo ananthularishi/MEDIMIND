@@ -37,7 +37,9 @@ fun SettingsScreen(
     val voiceLangValue by viewModel.voiceLang.collectAsState()
     val voiceSpeedValue by viewModel.voiceSpeed.collectAsState()
     val globalSnoozeValue by viewModel.globalSnoozeEnabled.collectAsState()
+    val userNameValue by viewModel.userName.collectAsState()
 
+    var nameInput by remember(userNameValue) { mutableStateOf(userNameValue) }
     var showLangSelector by remember { mutableStateOf(false) }
     var simulationActive by remember { mutableStateOf(false) }
 
@@ -76,6 +78,47 @@ fun SettingsScreen(
                 .padding(horizontal = 20.dp, vertical = 16.dp),
             verticalArrangement = Arrangement.spacedBy(20.dp)
         ) {
+            // --- USER PROFILE SETTINGS ---
+            Text(
+                text = "USER PROFILE DETAILS",
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.Black,
+                color = MaterialTheme.colorScheme.primary,
+                letterSpacing = 1.sp
+            )
+
+            Card(
+                shape = RoundedCornerShape(20.dp),
+                colors = CardDefaults.cardColors(containerColor = Color.White),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .border(1.dp, Color.LightGray.copy(alpha = 0.4f), RoundedCornerShape(20.dp))
+            ) {
+                Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(imageVector = Icons.Default.Person, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+                        Spacer(modifier = Modifier.width(12.dp))
+                        Text("Patient Nickname / Name", fontWeight = FontWeight.Bold)
+                    }
+
+                    OutlinedTextField(
+                        value = nameInput,
+                        onValueChange = {
+                            nameInput = it
+                            viewModel.updateUserName(it)
+                        },
+                        placeholder = { Text("Enter patient name...") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth().testTag("user_name_input"),
+                        colors = OutlinedTextFieldDefaults.colors(
+                            focusedBorderColor = MaterialTheme.colorScheme.primary,
+                            unfocusedBorderColor = Color.LightGray
+                        )
+                    )
+                    Text("Updates welcome headers and system announcements dynamically.", fontSize = 11.sp, color = Color.Gray)
+                }
+            }
+
             // --- SENIOR ACCESSIBILITY SUITE ---
             Text(
                 text = "SENIOR ACCESSIBILITY SUITE",
@@ -109,7 +152,7 @@ fun SettingsScreen(
                     }
                     Switch(
                         checked = highContrastValue,
-                        onCheckedChange = { viewModel.highContrast.value = it },
+                        onCheckedChange = { viewModel.updateHighContrast(it) },
                         modifier = Modifier.testTag("high_contrast_switch")
                     )
                 }
@@ -132,7 +175,7 @@ fun SettingsScreen(
                     }
                     Switch(
                         checked = globalSnoozeValue,
-                        onCheckedChange = { viewModel.globalSnoozeEnabled.value = it },
+                        onCheckedChange = { viewModel.updateGlobalSnooze(it) },
                         modifier = Modifier.testTag("snooze_switch")
                     )
                 }
@@ -149,7 +192,7 @@ fun SettingsScreen(
                     Spacer(modifier = Modifier.height(8.dp))
                     Slider(
                         value = fontScaleValue,
-                        onValueChange = { viewModel.fontScale.value = it },
+                        onValueChange = { viewModel.updateFontScale(it) },
                         valueRange = 1.0f..1.5f,
                         steps = 1
                     )
@@ -222,7 +265,7 @@ fun SettingsScreen(
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .clickable {
-                                        viewModel.voiceLang.value = code
+                                        viewModel.updateVoiceLang(code)
                                         showLangSelector = false
                                     }
                                     .padding(12.dp),
@@ -248,7 +291,7 @@ fun SettingsScreen(
                     }
                     Slider(
                         value = voiceSpeedValue,
-                        onValueChange = { viewModel.voiceSpeed.value = it },
+                        onValueChange = { viewModel.updateVoiceSpeed(it) },
                         valueRange = 0.8f..1.4f
                     )
                     Row(
@@ -322,20 +365,11 @@ fun SettingsScreen(
                             if (meds.isNotEmpty()) {
                                 viewModel.triggerReminder(meds.first(), "08:00")
                             } else {
-                                // Fallback
-                                val tempMed = com.example.data.Medicine(
-                                    name = "Metformin HCl",
-                                    dosage = "500mg",
-                                    medicineType = "Tablet",
-                                    frequency = "Daily",
-                                    reminderTimesStr = "08:00",
-                                    startDate = "",
-                                    endDate = "",
-                                    instructions = "After Breakfast",
-                                    purpose = "Diabetes",
-                                    isCritical = true
-                                )
-                                viewModel.triggerReminder(tempMed, "08:00")
+                                android.widget.Toast.makeText(
+                                    viewModel.getApplication(),
+                                    "Please add a medication first to trigger simulation.",
+                                    android.widget.Toast.LENGTH_LONG
+                                ).show()
                             }
                         }
                     },

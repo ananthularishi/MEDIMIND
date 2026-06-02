@@ -39,6 +39,7 @@ fun DashboardScreen(
 ) {
     val medicines by viewModel.medicines.collectAsState()
     val logs by viewModel.logsForSelectedDate.collectAsState()
+    val userName by viewModel.userName.collectAsState()
 
     // 1. Calculate dynamic, reactive daily progress stats
     val todaySchedule = remember(medicines, logs) {
@@ -68,6 +69,67 @@ fun DashboardScreen(
     // Modal view states for interactive details
     var showCareHelper by remember { mutableStateOf(false) }
     var showNotificationsDrawer by remember { mutableStateOf(false) }
+
+    // Dynamically resolve user initials
+    val initials = remember(userName) {
+        val parts = userName.trim().split("\\s+".toRegex())
+        if (parts.size >= 2) {
+            "${parts[0].firstOrNull()?.uppercase() ?: ""}${parts[1].firstOrNull()?.uppercase() ?: ""}"
+        } else if (parts.isNotEmpty()) {
+            parts[0].take(2).uppercase()
+        } else {
+            "P"
+        }
+    }
+
+    // Dynamic system notifications based on live logs / low stock levels
+    val systemNotifications = remember(medicines, logs, userName) {
+        val list = mutableListOf<NotificationModel>()
+        
+        // Live low stock alerts
+        medicines.filter { it.totalTablets <= it.refillThreshold }.forEach { med ->
+            list.add(
+                NotificationModel(
+                    title = "Stock Alert: ${med.name}",
+                    desc = "Your capsule count is low (${med.totalTablets} left). Click REFILL on the dashboard to restock.",
+                    timeStr = "Active"
+                )
+            )
+        }
+        
+        // Active taken logs
+        logs.take(5).forEach { log ->
+            val simpleTime = try {
+                SimpleDateFormat("h:mm a", Locale.getDefault()).format(Date(log.timestamp))
+            } catch (e: Exception) {
+                "Recent"
+            }
+            val descText = when (log.status) {
+                "TAKEN" -> "$userName, your dose scheduled for ${log.scheduledTime} was successfully recorded."
+                "SNOOZED" -> "Your dose scheduled for ${log.scheduledTime} was snoozed as requested."
+                "SKIPPED" -> "Your dose scheduled for ${log.scheduledTime} was skipped."
+                else -> "Status: ${log.status}"
+            }
+            list.add(
+                NotificationModel(
+                    title = "${log.medicineName} Logged",
+                    desc = descText,
+                    timeStr = simpleTime
+                )
+            )
+        }
+        
+        if (list.isEmpty()) {
+            list.add(
+                NotificationModel(
+                    title = "System Synced",
+                    desc = "No stock alerts or recent medication logs detected for today, $userName.",
+                    timeStr = "Now"
+                )
+            )
+        }
+        list
+    }
 
     LazyColumn(
         modifier = modifier
@@ -101,7 +163,7 @@ fun DashboardScreen(
                                 .border(2.dp, Color.White.copy(alpha = 0.5f), CircleShape)
                         ) {
                             Text(
-                                    text = "MW",
+                                    text = initials,
                                     fontWeight = FontWeight.Black,
                                     color = MaterialTheme.colorScheme.primary,
                                     fontSize = 20.sp
@@ -118,7 +180,7 @@ fun DashboardScreen(
                                 color = Color.White.copy(alpha = 0.85f)
                             )
                             Text(
-                                text = "Margaret W.",
+                                text = userName,
                                 fontSize = 22.sp,
                                 fontWeight = FontWeight.Bold,
                                 color = Color.White
@@ -221,7 +283,7 @@ fun DashboardScreen(
 
                     // Linear accessibility progress indicator
                     LinearProgressIndicator(
-                        progress = { complianceRate.toFloat() / 100f },
+                        progress = complianceRate.toFloat() / 100f,
                         modifier = Modifier
                             .fillMaxWidth()
                             .height(10.dp)
@@ -542,9 +604,9 @@ fun DashboardScreen(
                     verticalArrangement = Arrangement.spacedBy(10.dp),
                     modifier = Modifier.fillMaxWidth()
                 ) {
-                    NotificationItemRow(title = "Stock Alert: Metformin", desc = "Your Metformin stock is low! Press Refill to update drawer stock.", timeStr = "12m ago")
-                    NotificationItemRow(title = "Daily Walk Accomplished", desc = "Awesome! You hit your physical wellness standard of 2k steps.", timeStr = "2h ago")
-                    NotificationItemRow(title = "Lisinopril Intake Logged", desc = "Margaret, your morning blood pressure pill was recorded successfully.", timeStr = "8:00 AM")
+                    systemNotifications.forEach { item ->
+                        NotificationItemRow(title = item.title, desc = item.desc, timeStr = item.timeStr)
+                    }
                 }
             },
             confirmButton = {
@@ -854,4 +916,10 @@ data class ScheduledMedItem(
     val medicine: Medicine,
     val time: String,
     val log: MedicationLog?
+)
+
+data class NotificationModel(
+    val title: String,
+    val desc: String,
+    val timeStr: String
 )
