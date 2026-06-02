@@ -1,8 +1,7 @@
-# Production-ready Netlify configuration file for potential web companions or exports
-
+# Optimized Netlify configuration for MediMind Web Portal
 [build]
-  publish = "dist"
   command = "npm run build"
+  publish = "dist"
 
 [[redirects]]
   from = "/*"
@@ -19,4 +18,4 @@
     X-XSS-Protection = "1; mode=block"
     X-Content-Type-Options = "nosniff"
     Referrer-Policy = "no-referrer-when-downgrade"
-    Content-Security-Policy = "default-src 'self' https://generativelanguage.googleapis.com; accent-color 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com;"
+    Content-Security-Policy = "default-src 'self' https://generativelanguage.googleapis.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data:;"
