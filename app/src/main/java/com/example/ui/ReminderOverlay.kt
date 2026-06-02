@@ -1,6 +1,7 @@
 package com.example.ui
 
 import androidx.compose.animation.core.*
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.BorderStroke
@@ -16,12 +17,17 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.data.Medicine
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.util.Base64
 
 @Composable
 fun ReminderOverlay(
@@ -58,21 +64,74 @@ fun ReminderOverlay(
                 .border(2.dp, if (medicine.isCritical) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary, RoundedCornerShape(24.dp))
                 .padding(28.dp)
         ) {
-            // Heart or critical warning pulsing icon
+            // Heart or critical warning pulsing icon OR medicine photo
+            val bitmap = remember(medicine.imageData) {
+                medicine.imageData?.let { decodeBase64ToBitmap(it) }
+            }
+
             Box(
-                contentAlignment = Alignment.Center,
                 modifier = Modifier
-                    .size(90.dp)
                     .scale(scaleFactor)
-                    .clip(CircleShape)
-                    .background(if (medicine.isCritical) MaterialTheme.colorScheme.errorContainer else MaterialTheme.colorScheme.primaryContainer)
+                    .padding(8.dp),
+                contentAlignment = Alignment.BottomEnd
             ) {
-                Icon(
-                    imageVector = if (medicine.isCritical) Icons.Default.Favorite else Icons.Default.Alarm,
-                    contentDescription = null,
-                    tint = if (medicine.isCritical) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary,
-                    modifier = Modifier.size(48.dp)
-                )
+                if (bitmap != null) {
+                    Box(
+                        modifier = Modifier
+                            .size(130.dp)
+                            .clip(RoundedCornerShape(24.dp))
+                            .background(MaterialTheme.colorScheme.surfaceVariant)
+                            .border(
+                                width = 3.dp,
+                                color = if (medicine.isCritical) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary,
+                                shape = RoundedCornerShape(24.dp)
+                            )
+                    ) {
+                        Image(
+                            bitmap = bitmap.asImageBitmap(),
+                            contentDescription = "Photo of ${medicine.name}",
+                            contentScale = ContentScale.Crop,
+                            modifier = Modifier.fillMaxSize()
+                        )
+                    }
+
+                    // Badge overlay in the bottom right corner of the medicine photo frame
+                    Box(
+                        contentAlignment = Alignment.Center,
+                        modifier = Modifier
+                            .offset(x = 6.dp, y = 6.dp)
+                            .size(36.dp)
+                            .clip(CircleShape)
+                            .background(if (medicine.isCritical) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary)
+                    ) {
+                        Icon(
+                            imageVector = if (medicine.isCritical) Icons.Default.Favorite else Icons.Default.Alarm,
+                            contentDescription = null,
+                            tint = Color.White,
+                            modifier = Modifier.size(20.dp)
+                        )
+                    }
+                } else {
+                    Box(
+                        contentAlignment = Alignment.Center,
+                        modifier = Modifier
+                            .size(100.dp)
+                            .clip(CircleShape)
+                            .background(if (medicine.isCritical) MaterialTheme.colorScheme.errorContainer else MaterialTheme.colorScheme.primaryContainer)
+                            .border(
+                                width = 2.dp,
+                                color = if (medicine.isCritical) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary,
+                                shape = CircleShape
+                            )
+                    ) {
+                        Icon(
+                            imageVector = if (medicine.isCritical) Icons.Default.Favorite else Icons.Default.Alarm,
+                            contentDescription = null,
+                            tint = if (medicine.isCritical) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.size(52.dp)
+                        )
+                    }
+                }
             }
 
             Spacer(modifier = Modifier.height(20.dp))

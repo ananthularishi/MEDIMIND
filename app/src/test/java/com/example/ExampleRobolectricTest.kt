@@ -2,6 +2,7 @@ package com.example
 
 import android.app.Application
 import android.content.Context
+import androidx.test.core.app.ActivityScenario
 import androidx.test.core.app.ApplicationProvider
 import com.example.ui.MediMindViewModel
 import org.junit.Assert.assertEquals
@@ -14,6 +15,13 @@ import org.robolectric.annotation.Config
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36])
 class ExampleRobolectricTest {
+
+  @Test
+  fun `test activity launch`() {
+    ActivityScenario.launch(MainActivity::class.java).use { scenario ->
+      assertNotNull(scenario)
+    }
+  }
 
   @Test
   fun `read string from context`() {
