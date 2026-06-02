@@ -67,6 +67,7 @@ fun MyApplicationTheme(
 ) {
     val colorScheme = when {
         highContrast -> HighContrastColorScheme
+        darkTheme -> DarkColorScheme
         else -> LightColorScheme
     }
 
