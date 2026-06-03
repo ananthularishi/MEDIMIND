@@ -45,12 +45,12 @@ fun DashboardScreen(
     val todaySchedule = remember(medicines, logs) {
         val list = mutableListOf<ScheduledMedItem>()
         medicines.forEach { med ->
-            med.getReminderTimesList().forEach { time ->
-                val medLog = logs.firstOrNull { it.medicineId == med.id && it.scheduledTime == time }
-                list.add(ScheduledMedItem(med, time, medLog))
-            }
+            val time = med.getFormattedTime()
+            val medLog = logs.firstOrNull { it.medicineId == med.id && it.scheduledTime == time }
+            list.add(ScheduledMedItem(med, time, medLog))
         }
-        list.sortBy { it.time }
+        // Sort by actual time (24h)
+        list.sortBy { it.medicine.get24HourTime().let { (h, m) -> h * 60 + m } }
         list
     }
 
@@ -283,7 +283,7 @@ fun DashboardScreen(
 
                     // Linear accessibility progress indicator
                     LinearProgressIndicator(
-                        progress = complianceRate.toFloat() / 100f,
+                        progress = { complianceRate.toFloat() / 100f },
                         modifier = Modifier
                             .fillMaxWidth()
                             .height(10.dp)

@@ -17,6 +17,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
+import androidx.compose.material.icons.automirrored.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -35,6 +36,7 @@ import com.example.data.Medicine
 import java.io.ByteArrayOutputStream
 import android.util.Base64
 import android.util.Log
+import java.io.File
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -42,8 +44,16 @@ fun MedicinesScreen(
     viewModel: MediMindViewModel,
     modifier: Modifier = Modifier
 ) {
-    val context = LocalContext.current
     val medicines by viewModel.medicines.collectAsState()
+    val userMessage by viewModel.userMessage.collectAsState()
+    val snackbarHostState = remember { SnackbarHostState() }
+
+    LaunchedEffect(userMessage) {
+        userMessage?.let {
+            snackbarHostState.showSnackbar(it)
+            viewModel.clearUserMessage()
+        }
+    }
 
     var searchQuery by remember { mutableStateOf("") }
     var selectedCategory by remember { mutableStateOf("Active") }
@@ -106,7 +116,8 @@ fun MedicinesScreen(
     } else {
         Scaffold(
             modifier = modifier.fillMaxSize(),
-            containerColor = MaterialTheme.colorScheme.background
+            containerColor = MaterialTheme.colorScheme.background,
+            snackbarHost = { SnackbarHost(snackbarHostState) }
         ) { paddingValues ->
             Column(
                 modifier = Modifier
@@ -187,13 +198,6 @@ fun MedicinesScreen(
                     ) {
                         listOf("All", "Active", "Paused", "Completed").forEach { category ->
                             val isSelected = selectedCategory == category
-                            val count = when (category) {
-                                "All" -> medicines.size
-                                "Active" -> medicines.count { it.isActive && it.totalTablets > 0 }
-                                "Paused" -> medicines.count { !it.isActive }
-                                "Completed" -> medicines.count { it.totalTablets <= 0 }
-                                else -> 0
-                            }
                             Box(
                                 modifier = Modifier
                                     .weight(1f)
@@ -337,18 +341,22 @@ fun MedicineCabinCard(
                     .clip(RoundedCornerShape(12.dp))
                     .background(MaterialTheme.colorScheme.primaryContainer)
             ) {
-                if (medicine.imageData != null) {
-                    val bitmap = remember(medicine.imageData) { decodeBase64ToBitmap(medicine.imageData) }
-                    if (bitmap != null) {
-                        Image(
-                            bitmap = bitmap.asImageBitmap(),
-                            contentDescription = medicine.name,
-                            contentScale = ContentScale.Crop,
-                            modifier = Modifier.fillMaxSize()
-                        )
-                    } else {
-                        FallbackMedIcon(medicine.medicineType)
+                val bitmap = remember(medicine.imagePath) {
+                    medicine.imagePath?.let { path ->
+                        try {
+                            BitmapFactory.decodeFile(path)
+                        } catch (e: Exception) {
+                            null
+                        }
                     }
+                }
+                if (bitmap != null) {
+                    Image(
+                        bitmap = bitmap.asImageBitmap(),
+                        contentDescription = medicine.name,
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier.fillMaxSize()
+                    )
                 } else {
                     FallbackMedIcon(medicine.medicineType)
                 }
@@ -403,6 +411,12 @@ fun MedicineCabinCard(
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
                 Text(
+                    text = "Time: ${medicine.getFormattedTime()}",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.primary,
+                    fontWeight = FontWeight.Bold
+                )
+                Text(
                     text = "Remaining: ${medicine.totalTablets} qty",
                     style = MaterialTheme.typography.bodySmall,
                     fontWeight = FontWeight.Bold,
@@ -423,7 +437,7 @@ fun MedicineCabinCard(
                     )
                 }
                 Icon(
-                    imageVector = Icons.Default.KeyboardArrowRight,
+                    imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
                     contentDescription = null,
                     tint = MaterialTheme.colorScheme.outline
                 )
@@ -470,30 +484,109 @@ fun MedicineForm(
     val context = LocalContext.current
     var name by remember { mutableStateOf(medicine?.name ?: "") }
     var dosage by remember { mutableStateOf(medicine?.dosage ?: "") }
-    var quantity by remember { mutableStateOf(medicine?.quantity ?: 1) }
+    var quantity by remember { mutableIntStateOf(medicine?.quantity ?: 1) }
     var medicineType by remember { mutableStateOf(medicine?.medicineType ?: "Tablet") }
     var frequency by remember { mutableStateOf(medicine?.frequency ?: "Daily") }
-    var reminderTimesStr by remember { mutableStateOf(medicine?.reminderTimesStr ?: "08:00") }
+    
+    var reminderTimeHour by remember { mutableIntStateOf(medicine?.reminderTimeHour ?: 8) }
+    var reminderTimeMinute by remember { mutableIntStateOf(medicine?.reminderTimeMinute ?: 0) }
+    var isAM by remember { mutableStateOf(medicine?.isAM ?: true) }
+
     var startDate by remember { mutableStateOf(medicine?.startDate ?: viewModel.getTodayDateString()) }
     var endDate by remember { mutableStateOf(medicine?.endDate ?: "2026-12-31") }
     var instructions by remember { mutableStateOf(medicine?.instructions ?: "") }
     var purpose by remember { mutableStateOf(medicine?.purpose ?: "") }
     var allowSnooze by remember { mutableStateOf(medicine?.allowSnooze ?: true) }
     var isCritical by remember { mutableStateOf(medicine?.isCritical ?: false) }
-    var snoozeIntervalMin by remember { mutableStateOf(medicine?.snoozeIntervalMinutes ?: 5) }
-    var totalTablets by remember { mutableStateOf(medicine?.totalTablets ?: 30) }
-    var refillThreshold by remember { mutableStateOf(medicine?.refillThreshold ?: 5) }
-    var imageData by remember { mutableStateOf(medicine?.imageData) }
+    var snoozeIntervalMin by remember { mutableIntStateOf(medicine?.snoozeIntervalMinutes ?: 5) }
+    var totalTablets by remember { mutableIntStateOf(medicine?.totalTablets ?: 30) }
+    var refillThreshold by remember { mutableIntStateOf(medicine?.refillThreshold ?: 5) }
+    var imagePath by remember { mutableStateOf(medicine?.imagePath) }
+
+    var nameError by remember { mutableStateOf(false) }
+    var showTimePicker by remember { mutableStateOf(false) }
+
+    val timePickerState = rememberTimePickerState(
+        initialHour = if (isAM) {
+            if (reminderTimeHour == 12) 0 else reminderTimeHour
+        } else {
+            if (reminderTimeHour == 12) 12 else reminderTimeHour + 12
+        },
+        initialMinute = reminderTimeMinute,
+        is24Hour = false
+    )
+
+    if (showTimePicker) {
+        AlertDialog(
+            onDismissRequest = { showTimePicker = false },
+            confirmButton = {
+                TextButton(onClick = {
+                    val h24 = timePickerState.hour
+                    reminderTimeMinute = timePickerState.minute
+                    if (h24 == 0) {
+                        reminderTimeHour = 12
+                        isAM = true
+                    } else if (h24 < 12) {
+                        reminderTimeHour = h24
+                        isAM = true
+                    } else if (h24 == 12) {
+                        reminderTimeHour = 12
+                        isAM = false
+                    } else {
+                        reminderTimeHour = h24 - 12
+                        isAM = false
+                    }
+                    showTimePicker = false
+                }) {
+                    Text("OK", fontWeight = FontWeight.Bold)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showTimePicker = false }) {
+                    Text("CANCEL")
+                }
+            },
+            text = {
+                TimePicker(state = timePickerState)
+            }
+        )
+    }
 
     // Camera action contracts
     val cameraLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.TakePicturePreview()
     ) { bitmap ->
         if (bitmap != null) {
-            val stream = ByteArrayOutputStream()
-            bitmap.compress(Bitmap.CompressFormat.JPEG, 80, stream)
-            val base64 = Base64.encodeToString(stream.toByteArray(), Base64.NO_WRAP)
-            imageData = base64
+            // Save to file
+            val file = File(context.filesDir, "med_${System.currentTimeMillis()}.jpg")
+            file.outputStream().use { 
+                bitmap.compress(Bitmap.CompressFormat.JPEG, 90, it)
+            }
+            imagePath = file.absolutePath
+        }
+    }
+
+    val galleryLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.GetContent()
+    ) { uri: Uri? ->
+        uri?.let { selectedUri ->
+            try {
+                val bitmap = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                    val source = ImageDecoder.createSource(context.contentResolver, selectedUri)
+                    ImageDecoder.decodeBitmap(source)
+                } else {
+                    @Suppress("DEPRECATION")
+                    MediaStore.Images.Media.getBitmap(context.contentResolver, selectedUri)
+                }
+                
+                val file = File(context.filesDir, "med_${System.currentTimeMillis()}.jpg")
+                file.outputStream().use { 
+                    bitmap.compress(Bitmap.CompressFormat.JPEG, 90, it)
+                }
+                imagePath = file.absolutePath
+            } catch (e: Exception) {
+                Log.e("MedicinesScreen", "Error loading gallery image", e)
+            }
         }
     }
 
@@ -525,6 +618,14 @@ fun MedicineForm(
         }
     }
 
+    val safeLaunchGallery = {
+        try {
+            galleryLauncher.launch("image/*")
+        } catch (e: Exception) {
+            Log.e("MedicinesScreen", "Error launching gallery", e)
+        }
+    }
+
     // Automatically auto-fill if OCR is successful
     LaunchedEffect(ocrState) {
         if (ocrState is OcrState.Success) {
@@ -536,7 +637,29 @@ fun MedicineForm(
                 quantity = firstMed.quantity
                 medicineType = firstMed.medicineType
                 frequency = firstMed.frequency
-                reminderTimesStr = firstMed.reminderTimes.joinToString(",")
+                
+                // Parse first time from list
+                firstMed.reminderTimes.firstOrNull()?.let { timeStr ->
+                    try {
+                        val parts = timeStr.split(":")
+                        val h24 = parts[0].toInt()
+                        reminderTimeMinute = parts[1].toInt()
+                        if (h24 == 0) {
+                            reminderTimeHour = 12
+                            isAM = true
+                        } else if (h24 < 12) {
+                            reminderTimeHour = h24
+                            isAM = true
+                        } else if (h24 == 12) {
+                            reminderTimeHour = 12
+                            isAM = false
+                        } else {
+                            reminderTimeHour = h24 - 12
+                            isAM = false
+                        }
+                    } catch (e: Exception) {}
+                }
+
                 instructions = firstMed.instructions
                 purpose = firstMed.purpose
                 viewModel.clearOcrState()
@@ -548,10 +671,10 @@ fun MedicineForm(
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text(if (medicine == null) "Add Medicine" else "Edit Medicine") },
+                title = { Text(if (medicine == null) "Add New Medicine" else "Edit Medicine Details", fontWeight = FontWeight.Bold) },
                 navigationIcon = {
                     IconButton(onClick = onDismiss) {
-                        Icon(imageVector = Icons.Default.Close, contentDescription = "Cancel")
+                        Icon(imageVector = Icons.Default.Close, contentDescription = "Cancel and close form")
                     }
                 },
                 colors = TopAppBarDefaults.topAppBarColors(
@@ -565,12 +688,13 @@ fun MedicineForm(
                 .fillMaxSize()
                 .padding(paddingValues)
                 .verticalScroll(rememberScrollState())
-                .padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp)
+                .padding(20.dp),
+            verticalArrangement = Arrangement.spacedBy(20.dp)
         ) {
-            // Real AI scanning trigger inside form
+            // AI SCANNER PROMPT
             Card(
                 colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer),
+                elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
                 modifier = Modifier
                     .fillMaxWidth()
                     .clickable { safeLaunchOcr() }
@@ -580,187 +704,295 @@ fun MedicineForm(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Icon(
-                        imageVector = Icons.Default.QrCodeScanner,
+                        imageVector = Icons.Default.AutoFixHigh,
                         contentDescription = null,
                         tint = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.size(28.dp)
+                        modifier = Modifier.size(32.dp)
                     )
                     Spacer(modifier = Modifier.width(16.dp))
                     Column {
                         Text(
-                            text = "SCAN PRESCRIPTION TO AUTOFILL",
-                            style = MaterialTheme.typography.titleSmall,
+                            text = "USE AI SCANNER",
+                            style = MaterialTheme.typography.titleMedium,
                             fontWeight = FontWeight.Black,
                             color = MaterialTheme.colorScheme.primary
                         )
                         Text(
-                            text = "Auto-extract medicine details using Gemini AI OCR",
+                            text = "Scan label to fill this form automatically",
                             style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.outline
+                            color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.8f)
                         )
                     }
                 }
             }
 
             if (ocrState is OcrState.Loading) {
-                Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.tertiaryContainer)) {
-                    Row(
-                        modifier = Modifier
-                            .padding(12.dp)
-                            .fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.Center
-                    ) {
-                        CircularProgressIndicator(modifier = Modifier.size(20.dp), strokeWidth = 2.dp)
-                        Spacer(modifier = Modifier.width(12.dp))
-                        Text("Reading prescription with Gemini AI...", fontWeight = FontWeight.Bold)
-                    }
-                }
-            } else if (ocrState is OcrState.Error) {
-                Card(
-                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.errorContainer),
-                    modifier = Modifier.clickable { viewModel.clearOcrState() }
-                ) {
-                    Text(
-                        text = "Scan Error: ${(ocrState as OcrState.Error).message} (Tap to dismiss)",
-                        color = MaterialTheme.colorScheme.onErrorContainer,
-                        modifier = Modifier.padding(12.dp),
-                        style = MaterialTheme.typography.bodyMedium
-                    )
-                }
+                LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
             }
 
-            // Photo preview / selector action
+            // Photo preview
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(140.dp)
-                    .clip(RoundedCornerShape(12.dp))
+                    .height(180.dp)
+                    .clip(RoundedCornerShape(16.dp))
                     .background(MaterialTheme.colorScheme.surfaceVariant)
-                    .clickable { safeLaunchCamera() }
-                    .border(1.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(12.dp)),
+                    .border(2.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(16.dp)),
                 contentAlignment = Alignment.Center
             ) {
-                if (imageData != null) {
-                    val bmp = remember(imageData) { decodeBase64ToBitmap(imageData!!) }
+                if (imagePath != null) {
+                    val bmp = remember(imagePath) { 
+                        try {
+                            BitmapFactory.decodeFile(imagePath)
+                        } catch (e: Exception) {
+                            null
+                        }
+                    }
                     if (bmp != null) {
                         Image(
                             bitmap = bmp.asImageBitmap(),
-                            contentDescription = "Medication Image",
+                            contentDescription = "Medication Image Preview",
                             contentScale = ContentScale.Crop,
                             modifier = Modifier.fillMaxSize()
                         )
+                        Row(
+                            modifier = Modifier
+                                .align(Alignment.BottomEnd)
+                                .padding(12.dp),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            IconButton(
+                                onClick = { safeLaunchCamera() },
+                                modifier = Modifier
+                                    .clip(CircleShape)
+                                    .background(Color.Black.copy(alpha = 0.6f))
+                            ) {
+                                Icon(Icons.Default.PhotoCamera, contentDescription = "Retake", tint = Color.White)
+                            }
+                            IconButton(
+                                onClick = { safeLaunchGallery() },
+                                modifier = Modifier
+                                    .clip(CircleShape)
+                                    .background(Color.Black.copy(alpha = 0.6f))
+                            ) {
+                                Icon(Icons.Default.FileUpload, contentDescription = "Upload", tint = Color.White)
+                            }
+                        }
                     }
                 } else {
-                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                        Icon(
-                            imageVector = Icons.Default.PhotoCamera,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.size(36.dp)
-                        )
-                        Text("Take Medicine Box Photo", style = MaterialTheme.typography.bodyMedium)
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceEvenly,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            modifier = Modifier.clickable { safeLaunchCamera() }
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.AddPhotoAlternate,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.size(48.dp)
+                            )
+                            Spacer(modifier = Modifier.height(8.dp))
+                            Text("Take Photo", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                        }
+                        
+                        VerticalDivider(modifier = Modifier.height(60.dp), color = MaterialTheme.colorScheme.outlineVariant)
+                        
+                        Column(
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            modifier = Modifier.clickable { safeLaunchGallery() }
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.FileUpload,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.size(48.dp)
+                            )
+                            Spacer(modifier = Modifier.height(8.dp))
+                            Text("Upload Image", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                        }
                     }
                 }
             }
 
+            // Basic Info Section
+            Text("BASIC INFORMATION", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
+            
             OutlinedTextField(
                 value = name,
-                onValueChange = { name = it },
-                label = { Text("Medicine Name (required)") },
+                onValueChange = { 
+                    name = it
+                    if (it.isNotBlank()) nameError = false
+                },
+                label = { Text("Medicine Name", fontSize = 16.sp) },
+                placeholder = { Text("e.g. Paracetamol") },
                 singleLine = true,
-                modifier = Modifier.fillMaxWidth().testTag("medicine_name_input")
+                isError = nameError,
+                supportingText = { if (nameError) Text("Name is required") },
+                modifier = Modifier.fillMaxWidth().testTag("medicine_name_input"),
+                shape = RoundedCornerShape(12.dp)
             )
 
             Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
                 OutlinedTextField(
                     value = dosage,
                     onValueChange = { dosage = it },
-                    label = { Text("Dosage (e.g. 500mg)") },
-                    singleLine = true,
-                    modifier = Modifier.weight(1f)
+                    label = { Text("Dosage") },
+                    placeholder = { Text("500mg") },
+                    modifier = Modifier.weight(1f),
+                    shape = RoundedCornerShape(12.dp)
+                )
+
+                OutlinedTextField(
+                    value = quantity.toString(),
+                    onValueChange = { quantity = it.toIntOrNull() ?: 1 },
+                    label = { Text("Qty") },
+                    placeholder = { Text("1") },
+                    modifier = Modifier.weight(0.6f),
+                    shape = RoundedCornerShape(12.dp),
+                    keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(keyboardType = androidx.compose.ui.text.input.KeyboardType.Number)
                 )
 
                 OutlinedTextField(
                     value = medicineType,
                     onValueChange = { medicineType = it },
-                    label = { Text("Type (Tablet...)") },
-                    singleLine = true,
-                    modifier = Modifier.weight(1.2f)
+                    label = { Text("Type") },
+                    placeholder = { Text("Tablet") },
+                    modifier = Modifier.weight(1f),
+                    shape = RoundedCornerShape(12.dp)
                 )
             }
+
+            // Scheduling Section
+            Text("REMINDER SCHEDULE", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
+
+            Card(
+                onClick = { showTimePicker = true },
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.2f)),
+                shape = RoundedCornerShape(16.dp),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Row(
+                    modifier = Modifier.padding(20.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(
+                            imageVector = Icons.Default.AccessTime,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.size(32.dp)
+                        )
+                        Spacer(modifier = Modifier.width(16.dp))
+                        Column {
+                            Text("Reminder Time", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
+                            Text(
+                                text = String.format("%02d:%02d %s", reminderTimeHour, reminderTimeMinute, if (isAM) "AM" else "PM"),
+                                style = MaterialTheme.typography.headlineMedium,
+                                fontWeight = FontWeight.ExtraBold,
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                        }
+                    }
+                    
+                    Box(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(MaterialTheme.colorScheme.primary)
+                            .padding(horizontal = 16.dp, vertical = 8.dp)
+                    ) {
+                        Text("CHANGE", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 12.sp)
+                    }
+                }
+            }
+
+            // Additional Info
+            Text("ADDITIONAL DETAILS", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
 
             OutlinedTextField(
-                value = reminderTimesStr,
-                onValueChange = { reminderTimesStr = it },
-                label = { Text("Reminder Times (comma-separated, 24h)") },
-                placeholder = { Text("08:00,14:00,20:00") },
-                singleLine = true,
-                modifier = Modifier.fillMaxWidth()
+                value = instructions,
+                onValueChange = { instructions = it },
+                label = { Text("How to take?") },
+                placeholder = { Text("e.g. After breakfast with water") },
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(12.dp)
             )
 
-            Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-                OutlinedTextField(
-                    value = instructions,
-                    onValueChange = { instructions = it },
-                    label = { Text("Instruction (After Breakfast...)") },
-                    singleLine = true,
-                    modifier = Modifier.weight(1f)
-                )
-                OutlinedTextField(
-                    value = purpose,
-                    onValueChange = { purpose = it },
-                    label = { Text("Purpose (Sugar control...)") },
-                    singleLine = true,
-                    modifier = Modifier.weight(1f)
-                )
-            }
+            OutlinedTextField(
+                value = purpose,
+                onValueChange = { purpose = it },
+                label = { Text("What is it for?") },
+                placeholder = { Text("e.g. Blood pressure") },
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(12.dp)
+            )
 
             Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
                 OutlinedTextField(
                     value = totalTablets.toString(),
                     onValueChange = { totalTablets = it.toIntOrNull() ?: 30 },
                     label = { Text("Stock Level") },
-                    modifier = Modifier.weight(1f)
+                    modifier = Modifier.weight(1f),
+                    shape = RoundedCornerShape(12.dp),
+                    keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(keyboardType = androidx.compose.ui.text.input.KeyboardType.Number)
                 )
                 OutlinedTextField(
                     value = refillThreshold.toString(),
                     onValueChange = { refillThreshold = it.toIntOrNull() ?: 5 },
-                    label = { Text("Refill Threshold") },
-                    modifier = Modifier.weight(1f)
+                    label = { Text("Refill at") },
+                    modifier = Modifier.weight(1f),
+                    shape = RoundedCornerShape(12.dp),
+                    keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(keyboardType = androidx.compose.ui.text.input.KeyboardType.Number)
                 )
             }
 
             // Toggles
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(16.dp))
+                    .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.3f))
+                    .padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(16.dp)
             ) {
-                Column {
-                    Text("Is Critical medication", fontWeight = FontWeight.Bold)
-                    Text("Always alarms + alerts caregiver", fontSize = 11.sp, color = Color.Gray)
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text("Critical Medication", fontWeight = FontWeight.Bold, fontSize = 16.sp)
+                        Text("Louder alarms and caregiver alerts", fontSize = 12.sp, color = Color.Gray)
+                    }
+                    Switch(checked = isCritical, onCheckedChange = { isCritical = it })
                 }
-                Switch(checked = isCritical, onCheckedChange = { isCritical = it })
-            }
 
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween
-            ) {
-                Column {
-                    Text("Snooze Enabled", fontWeight = FontWeight.Bold)
-                    Text("Allows snoozing alarms", fontSize = 11.sp, color = Color.Gray)
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text("Allow Snooze", fontWeight = FontWeight.Bold, fontSize = 16.sp)
+                        Text("Enable 5-minute delay button", fontSize = 12.sp, color = Color.Gray)
+                    }
+                    Switch(checked = allowSnooze, onCheckedChange = { allowSnooze = it })
                 }
-                Switch(checked = allowSnooze, onCheckedChange = { allowSnooze = it })
             }
 
             Spacer(modifier = Modifier.height(10.dp))
 
             Button(
                 onClick = {
-                    if (name.isNotBlank()) {
+                    if (name.isBlank()) {
+                        nameError = true
+                    } else {
                         val finalMed = Medicine(
                             id = medicine?.id ?: 0,
                             name = name,
@@ -768,12 +1000,14 @@ fun MedicineForm(
                             quantity = quantity,
                             medicineType = medicineType,
                             frequency = frequency,
-                            reminderTimesStr = reminderTimesStr,
+                            reminderTimeHour = reminderTimeHour,
+                            reminderTimeMinute = reminderTimeMinute,
+                            isAM = isAM,
                             startDate = startDate,
                             endDate = endDate,
                             instructions = instructions,
                             purpose = purpose,
-                            imageData = imageData,
+                            imagePath = imagePath,
                             allowSnooze = allowSnooze,
                             isCritical = isCritical,
                             snoozeIntervalMinutes = snoozeIntervalMin,
@@ -783,16 +1017,33 @@ fun MedicineForm(
                         onSave(finalMed)
                     }
                 },
-                shape = RoundedCornerShape(12.dp),
-                enabled = name.isNotBlank(),
+                shape = RoundedCornerShape(16.dp),
+                colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary),
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(50.dp)
+                    .height(64.dp)
                     .testTag("save_medicine_button")
             ) {
-                Text("SAVE MEDICATION", fontWeight = FontWeight.Bold, fontSize = 16.sp)
+                Icon(Icons.Default.Save, contentDescription = null)
+                Spacer(modifier = Modifier.width(12.dp))
+                Text("SAVE MEDICATION", fontWeight = FontWeight.ExtraBold, fontSize = 18.sp)
             }
+            
+            Spacer(modifier = Modifier.height(20.dp))
         }
+    }
+}
+
+@Composable
+fun DetailRow(label: String, value: String, isLarge: Boolean = false, color: Color = Color.Unspecified) {
+    Column {
+        Text(text = label, style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold, color = Color.Gray)
+        Text(
+            text = value, 
+            fontSize = if (isLarge) 20.sp else 16.sp, 
+            fontWeight = if (isLarge) FontWeight.ExtraBold else FontWeight.Medium,
+            color = color
+        )
     }
 }
 
@@ -824,13 +1075,38 @@ fun MedicineDetailsDialog(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 modifier = Modifier.fillMaxWidth()
             ) {
-                Text(medicine.name, fontWeight = FontWeight.Black, fontSize = 22.sp)
+                Text(medicine.name, fontWeight = FontWeight.Black, fontSize = 28.sp, lineHeight = 34.sp)
                 Row {
                     IconButton(onClick = onEdit) {
-                        Icon(imageVector = Icons.Default.Edit, contentDescription = "Edit")
+                        Icon(imageVector = Icons.Default.Edit, contentDescription = "Edit medicine details", modifier = Modifier.size(32.dp))
                     }
-                    IconButton(onClick = onDelete) {
-                        Icon(imageVector = Icons.Default.Delete, contentDescription = "Delete", tint = MaterialTheme.colorScheme.error)
+                    var showDeleteConfirm by remember { mutableStateOf(false) }
+                    IconButton(onClick = { showDeleteConfirm = true }) {
+                        Icon(imageVector = Icons.Default.Delete, contentDescription = "Delete medicine", tint = MaterialTheme.colorScheme.error, modifier = Modifier.size(32.dp))
+                    }
+                    
+                    if (showDeleteConfirm) {
+                        AlertDialog(
+                            onDismissRequest = { showDeleteConfirm = false },
+                            title = { Text("Delete ${medicine.name}?") },
+                            text = { Text("Are you sure you want to remove this medication and all its reminders?") },
+                            confirmButton = {
+                                Button(
+                                    onClick = { 
+                                        showDeleteConfirm = false
+                                        onDelete() 
+                                    },
+                                    colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error)
+                                ) {
+                                    Text("DELETE", fontWeight = FontWeight.Bold)
+                                }
+                            },
+                            dismissButton = {
+                                TextButton(onClick = { showDeleteConfirm = false }) {
+                                    Text("CANCEL")
+                                }
+                            }
+                        )
                     }
                 }
             }
@@ -840,21 +1116,51 @@ fun MedicineDetailsDialog(
                 modifier = Modifier
                     .fillMaxWidth()
                     .verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(12.dp)
+                verticalArrangement = Arrangement.spacedBy(16.dp)
             ) {
-                // Info block
-                Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.4f))) {
-                    Column(modifier = Modifier.padding(14.dp)) {
-                        Text("Dosage: ${medicine.dosage} (${medicine.medicineType})", fontWeight = FontWeight.Bold)
-                        Text("Schedules: ${medicine.reminderTimesStr}", fontSize = 14.sp)
-                        Text("Instructions: ${medicine.instructions.ifBlank { "None" }}", fontSize = 14.sp)
-                        Text("Purpose: ${medicine.purpose.ifBlank { "General Health" }}", fontSize = 14.sp)
-                        Text("Current Stock: ${medicine.totalTablets} tablets (Threshold: ${medicine.refillThreshold})", fontWeight = FontWeight.Bold, color = if (medicine.totalTablets <= medicine.refillThreshold) MaterialTheme.colorScheme.error else Color.Unspecified)
+                // Info block - LARGER TEXT FOR ELDERLY
+                Card(
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)),
+                    shape = RoundedCornerShape(16.dp),
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+                ) {
+                    Column(modifier = Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        DetailRow(label = "DOSAGE", value = "${medicine.dosage} (${medicine.medicineType})", isLarge = true)
+                        DetailRow(label = "TIME", value = medicine.getFormattedTime(), isLarge = true, color = MaterialTheme.colorScheme.primary)
+                        DetailRow(label = "INSTRUCTIONS", value = medicine.instructions.ifBlank { "No special instructions" })
+                        DetailRow(label = "PURPOSE", value = medicine.purpose.ifBlank { "General Health" })
+                        
+                        HorizontalDivider(modifier = Modifier.padding(vertical = 8.dp))
+                        
+                        DetailRow(
+                            label = "CURRENT STOCK", 
+                            value = "${medicine.totalTablets} qty remaining", 
+                            color = if (medicine.totalTablets <= medicine.refillThreshold) MaterialTheme.colorScheme.error else Color.Unspecified
+                        )
+                    }
+                }
+
+                // Show Image if exists
+                medicine.imagePath?.let { path ->
+                    val bmp = remember(path) {
+                        try {
+                            BitmapFactory.decodeFile(path)
+                        } catch (e: Exception) {
+                            null
+                        }
+                    }
+                    if (bmp != null) {
+                        Image(
+                            bitmap = bmp.asImageBitmap(),
+                            contentDescription = "Medicine image",
+                            modifier = Modifier.fillMaxWidth().height(150.dp).clip(RoundedCornerShape(8.dp)),
+                            contentScale = ContentScale.Crop
+                        )
                     }
                 }
 
                 // AI Pharmacist header
-                Divider()
+                HorizontalDivider()
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Icon(
                         imageVector = Icons.Default.Face,
@@ -926,7 +1232,7 @@ fun MedicineDetailsDialog(
                         colors = IconButtonDefaults.iconButtonColors(containerColor = MaterialTheme.colorScheme.primary),
                         modifier = Modifier.size(48.dp)
                     ) {
-                        Icon(imageVector = Icons.Default.Send, contentDescription = "Send", tint = Color.White)
+                        Icon(imageVector = Icons.AutoMirrored.Filled.Send, contentDescription = "Send", tint = Color.White)
                     }
                 }
             }

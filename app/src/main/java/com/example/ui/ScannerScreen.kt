@@ -487,13 +487,30 @@ fun ScannerScreen(
                         onClick = {
                             if (selectedMedicinesMap.isNotEmpty()) {
                                 selectedMedicinesMap.values.forEach { parsed ->
+                                    val timeStr = parsed.reminderTimes.firstOrNull() ?: "08:00"
+                                    val parts = timeStr.split(":")
+                                    val h24 = parts.getOrNull(0)?.toIntOrNull() ?: 8
+                                    val min = parts.getOrNull(1)?.toIntOrNull() ?: 0
+                                    
+                                    val (h12, am) = if (h24 == 0) {
+                                        Pair(12, true)
+                                    } else if (h24 < 12) {
+                                        Pair(h24, true)
+                                    } else if (h24 == 12) {
+                                        Pair(12, false)
+                                    } else {
+                                        Pair(h24 - 12, false)
+                                    }
+
                                     val dbMedicine = Medicine(
                                         name = parsed.name,
                                         dosage = parsed.dosage,
                                         quantity = parsed.quantity,
                                         medicineType = parsed.medicineType,
                                         frequency = parsed.frequency,
-                                        reminderTimesStr = parsed.reminderTimes.joinToString(","),
+                                        reminderTimeHour = h12,
+                                        reminderTimeMinute = min,
+                                        isAM = am,
                                         startDate = viewModel.getTodayDateString(),
                                         endDate = "2026-12-31",
                                         instructions = parsed.instructions,

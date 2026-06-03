@@ -1,21 +1,53 @@
-<div align="center">
-<img width="1200" height="475" alt="GHBanner" src="https://ai.google.dev/static/site-assets/images/share-ais-513315318.png" />
-</div>
+# MediMind: AI-Powered Medication Manager 💊
 
-# Run and deploy your AI Studio app
+MediMind is a modern Android application designed to help users, especially seniors, manage their medications with ease and accuracy. By leveraging Google's Gemini AI, MediMind simplifies prescription entry and provides a robust, accessible reminder system.
 
-This contains everything you need to run your app locally.
+## ✨ Key Features
 
-View your app in AI Studio: https://ai.studio/apps/afc9a261-0677-41db-b733-b02c9f32d5bf
+*   **🤖 AI Prescription Scanner**: Take a photo of a prescription or medication bottle, and Gemini AI will automatically extract the medicine name, dosage, and schedule.
+*   **⏰ High-Precision Alarms**: Uses `AlarmManager` and `WorkManager` to ensure reminders trigger exactly on time, even when the device is locked or the app is closed.
+*   **👴 Senior-Friendly Interface**: 
+    *   Large, high-contrast buttons and text for better readability.
+    *   **Full-Screen Reminders**: A prominent overlay alert when it's time for a dose.
+    *   **Visual Recognition**: Displays a photo of the medication during alerts to prevent errors.
+*   **🔊 Voice Assistance**: Text-to-Speech (TTS) announcements for medication names and instructions.
+*   **💬 AI Pharmacist**: Chat with a Gemini-powered geriatric pharmacist for information on side effects, interactions, and general guidance.
+*   **📊 Adherence Tracking**: View chronological logs of taken, skipped, and snoozed doses.
+*   **📉 Stock Management**: Automatic tracking of remaining quantities with refill alerts.
 
-## Run Locally
+## 🛠 Tech Stack
 
-**Prerequisites:**  [Android Studio](https://developer.android.com/studio)
+*   **Language**: Kotlin
+*   **UI Framework**: Jetpack Compose (Material 3)
+*   **Database**: Room (Local persistence)
+*   **AI Engine**: Google Gemini API
+*   **Scheduling**: AlarmManager & Broadcast Receivers
+*   **Architecture**: MVVM (Model-View-ViewModel)
 
+## 🚀 Getting Started
 
-1. Open Android Studio
-2. Select **Open** and choose the directory containing this project
-3. Allow Android Studio to fix any incompatibilities as it imports the project.
-4. Create a file named `.env` in the project directory and set `GEMINI_API_KEY` in that file to your Gemini API key (see `.env.example` for an example)
-5. Remove this line from the app's `build.gradle.kts` file: `signingConfig = signingConfigs.getByName("debugConfig")`
-6. Run the app on an emulator or physical device
+### Prerequisites
+
+*   [Android Studio Ladybug](https://developer.android.com/studio) or newer.
+*   An Android device or emulator running API 24 (Nougat) or higher.
+*   A Gemini API Key from [Google AI Studio](https://aistudio.google.com/).
+
+### Installation
+
+1.  **Clone the repository**:
+    ```bash
+    git clone https://github.com/your-username/medimind.git
+    ```
+2.  **Configure API Key**:
+    *   Create a file named `.env` in the root directory.
+    *   Add your Gemini API key: `GEMINI_API_KEY=your_key_here`
+3.  **Build & Run**:
+    *   Open the project in Android Studio.
+    *   Sync Gradle and click the **Run** button.
+
+## 📝 License
+
+This project is licensed under the MIT License - see the [LICENSE](LICENSE) file for details.
+
+---
+*Developed with ❤️ for a safer medication experience.*

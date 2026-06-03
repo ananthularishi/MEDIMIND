@@ -293,7 +293,7 @@ fun LogMetricItem(label: String, value: Int, color: Color) {
 
 @Composable
 fun HistoryLogCard(log: MedicationLog, modifier: Modifier = Modifier) {
-    val SimpleDateFormatTime = SimpleDateFormat("HH:mm", Locale.getDefault())
+    val SimpleDateFormatTime = SimpleDateFormat("h:mm a", Locale.getDefault())
     val formattedActionTime = SimpleDateFormatTime.format(Date(log.timestamp))
 
     Card(

@@ -16,3 +16,9 @@
 local.properties
 .env
 debug.keystore
+debug.keystore.base64
+*.log
+.build-outputs/
+node_modules/
+.vscode/
+package-lock.json

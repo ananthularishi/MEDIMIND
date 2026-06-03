@@ -14,8 +14,10 @@ import com.example.data.AppDatabase
 import com.example.data.MedicationLog
 import com.example.data.Medicine
 import com.example.data.MedicineRepository
+import com.example.utils.AlarmScheduler
 import com.example.utils.TextToSpeechHelper
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -51,6 +53,7 @@ class MediMindViewModel(application: Application) : AndroidViewModel(application
     private val db = AppDatabase.getDatabase(application)
     private val repository = MedicineRepository(db.medicineDao())
     private val geminiService = GeminiService()
+    private val alarmScheduler = AlarmScheduler(application)
     
     val ttsHelper = TextToSpeechHelper(application)
 
@@ -83,6 +86,9 @@ class MediMindViewModel(application: Application) : AndroidViewModel(application
 
     private val _chatState = MutableStateFlow<ChatState>(ChatState.Idle)
     val chatState = _chatState.asStateFlow()
+
+    private val _userMessage = MutableStateFlow<String?>(null)
+    val userMessage = _userMessage.asStateFlow()
 
     private val prefs = application.getSharedPreferences("medimind_prefs", Context.MODE_PRIVATE)
 
@@ -143,16 +149,51 @@ class MediMindViewModel(application: Application) : AndroidViewModel(application
 
     fun saveMedicine(medicine: Medicine, onSuccess: () -> Unit) {
         viewModelScope.launch(Dispatchers.IO) {
-            repository.insertMedicine(medicine)
-            withContext(Dispatchers.Main) {
-                onSuccess()
+            try {
+                val id = repository.insertMedicine(medicine)
+                val medicineWithId = if (medicine.id == 0) medicine.copy(id = id.toInt()) else medicine
+                alarmScheduler.scheduleAlarm(medicineWithId)
+                withContext(Dispatchers.Main) {
+                    _userMessage.value = "Medication '${medicine.name}' saved successfully"
+                    onSuccess()
+                }
+            } catch (e: Exception) {
+                withContext(Dispatchers.Main) {
+                    _userMessage.value = "Failed to save medication: ${e.localizedMessage}"
+                }
             }
         }
     }
 
     fun deleteMedicine(medicine: Medicine) {
         viewModelScope.launch(Dispatchers.IO) {
-            repository.deleteMedicine(medicine)
+            try {
+                alarmScheduler.cancelAlarm(medicine)
+                repository.deleteMedicine(medicine)
+                withContext(Dispatchers.Main) {
+                    _userMessage.value = "Medication '${medicine.name}' deleted"
+                }
+            } catch (e: Exception) {
+                withContext(Dispatchers.Main) {
+                    _userMessage.value = "Error deleting medication"
+                }
+            }
+        }
+    }
+
+    fun clearUserMessage() {
+        _userMessage.value = null
+    }
+
+    fun checkIntentForReminder(medicineId: Int) {
+        if (medicineId == -1) return
+        viewModelScope.launch(Dispatchers.IO) {
+            val medicine = repository.getMedicineById(medicineId)
+            if (medicine != null) {
+                withContext(Dispatchers.Main) {
+                    triggerReminder(medicine, medicine.getFormattedTime())
+                }
+            }
         }
     }
 

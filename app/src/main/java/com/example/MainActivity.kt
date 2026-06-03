@@ -1,8 +1,12 @@
 package com.example
 
+import android.os.Build
 import android.os.Bundle
+import android.provider.Settings
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.viewModels
 import androidx.compose.animation.*
@@ -15,6 +19,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Density
@@ -22,6 +27,10 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.ui.*
 import com.example.ui.theme.MyApplicationTheme
+import android.app.AlarmManager
+import android.content.Context
+import android.content.Intent
+import android.net.Uri
 
 class MainActivity : ComponentActivity() {
     private val viewModel: MediMindViewModel by viewModels()
@@ -30,10 +39,42 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
+
+        // Handle intent from AlarmReceiver
+        val triggerId = intent.getIntExtra("trigger_reminder_id", -1)
+        if (triggerId != -1) {
+            viewModel.checkIntentForReminder(triggerId)
+        }
+
         setContent {
+            val context = LocalContext.current
             val highContrast by viewModel.highContrast.collectAsState()
             val darkTheme by viewModel.darkTheme.collectAsState()
             val fontScale by viewModel.fontScale.collectAsState()
+
+            // Permission handling
+            val permissionLauncher = rememberLauncherForActivityResult(
+                ActivityResultContracts.RequestPermission()
+            ) { isGranted ->
+                // Handle result if needed
+            }
+
+            LaunchedEffect(Unit) {
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                    permissionLauncher.launch(android.Manifest.permission.POST_NOTIFICATIONS)
+                }
+                
+                // For exact alarms on Android 12+
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                    val alarmManager = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
+                    if (!alarmManager.canScheduleExactAlarms()) {
+                        val intent = Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM).apply {
+                            data = Uri.fromParts("package", packageName, null)
+                        }
+                        context.startActivity(intent)
+                    }
+                }
+            }
 
             // Dynamic font scale injector
             val currentDensity = LocalDensity.current
@@ -130,6 +171,14 @@ class MainActivity : ComponentActivity() {
                     }
                 }
             }
+        }
+    }
+
+    override fun onNewIntent(intent: android.content.Intent) {
+        super.onNewIntent(intent)
+        val triggerId = intent.getIntExtra("trigger_reminder_id", -1)
+        if (triggerId != -1) {
+            viewModel.checkIntentForReminder(triggerId)
         }
     }
 }
